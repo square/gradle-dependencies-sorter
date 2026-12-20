@@ -190,7 +190,11 @@ public class GroovySorter private constructor(
       source.isCode(ctx.stop.stopIndex)
   }
 
-  /** Rebuilds nested blocks before sorted dependency declarations, preserving local indentation and child rewrites. */
+  /**
+   * Rebuilds nested blocks before sorted dependency declarations, preserving local indentation and child rewrites.
+   * Nested blocks that all follow every declaration, like a trailing `constraints {}`, stay after them, so sorting
+   * an unrelated declaration doesn't move them.
+   */
   private fun dependenciesBlock(
     ctx: DependenciesContext,
     dependencies: MutableDependencies,
@@ -209,6 +213,12 @@ public class GroovySorter private constructor(
       ?.start
       ?.tokenIndex
     val firstBlockToken = nestedBlocks.minOfOrNull { it.start.tokenIndex }
+    val lastDeclarationToken = dependencies.dependenciesByConfiguration.values.asSequence()
+      .flatten()
+      .maxOfOrNull { it.declaration.start.tokenIndex }
+    val blocksTrailDeclarations = firstBlockToken != null &&
+      lastDeclarationToken != null &&
+      firstBlockToken > lastDeclarationToken
     val firstBodyToken = listOfNotNull(firstDeclarationToken, firstBlockToken).minOrNull()
     val bodyIndent = firstBodyToken
       ?.let(::indentationBefore)
@@ -216,15 +226,21 @@ public class GroovySorter private constructor(
     val text = buildString {
       appendLine("${ctx.start.text.substringBeforeLast('{').trimEnd()} {")
 
-      nestedBlocks.forEach { block ->
-        precedingComment(block.start.tokenIndex, bodyIndent)?.let { comment ->
-          appendLine(comment.replace("\r", ""))
+      fun appendNestedBlocks() {
+        nestedBlocks.forEach { block ->
+          precedingComment(block.start.tokenIndex, bodyIndent)?.let { comment ->
+            appendLine(comment.replace("\r", ""))
+          }
+          append(bodyIndent.replace("\r", ""))
+          appendLine(rewrittenBlocks.render(block).replace("\r", ""))
         }
-        append(bodyIndent.replace("\r", ""))
-        appendLine(rewrittenBlocks.render(block).replace("\r", ""))
       }
-      if (nestedBlocks.isNotEmpty() && dependencies.dependenciesByConfiguration.isNotEmpty()) {
-        appendLine()
+
+      if (!blocksTrailDeclarations) {
+        appendNestedBlocks()
+        if (nestedBlocks.isNotEmpty() && dependencies.dependenciesByConfiguration.isNotEmpty()) {
+          appendLine()
+        }
       }
 
       newOrder += appendSortedDependencies(
@@ -237,6 +253,10 @@ public class GroovySorter private constructor(
           comment = precedingComment(dependency.declaration.start.tokenIndex, bodyIndent),
           declarationText = rewrittenBlocks.render(dependency.declaration),
         )
+      }
+      if (blocksTrailDeclarations) {
+        appendLine()
+        appendNestedBlocks()
       }
       append(blockIndent)
       append("}")

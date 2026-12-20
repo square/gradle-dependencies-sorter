@@ -1,6 +1,8 @@
 # gradle-dependencies-sorter
 
 ## Unreleased
+* [Fix]: keep a trailing `constraints {}` or other nested block after the dependencies in Groovy build scripts when
+  sorting an unrelated declaration, so `sortDependencies` and `checkSortDependencies` agree.
 
 ## Version 0.21.0
 * [Feat]: sort dependency `constraints` blocks by default.

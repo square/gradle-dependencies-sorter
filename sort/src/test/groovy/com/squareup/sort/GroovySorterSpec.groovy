@@ -827,6 +827,46 @@ final class GroovySorterSpec extends Specification {
     lineSeparator << ['\n', '\r\n']
   }
 
+  def "keeps trailing nested blocks after the dependencies when sorting an unrelated declaration"() {
+    given:
+    def buildScript = dir.resolve('build.gradle')
+    def fileContent = normalize('''\
+      dependencies {
+        compileOnly("org.example:compile:1")
+
+        testImplementation("org.example:test:1")
+        testImplementation(project(":no-project"))
+
+        constraints {
+          implementation("org.example:constraint:1")
+        }
+      }
+      ''', lineSeparator)
+    Files.writeString(buildScript, fileContent)
+
+    when:
+    def sorter = GroovySorter.of(buildScript, new Sorter.Config(true), lineSeparator)
+    def newScript = sorter.rewritten()
+
+    then:
+    !sorter.isSorted()
+    newScript == normalize('''\
+      dependencies {
+        compileOnly("org.example:compile:1")
+
+        testImplementation(project(":no-project"))
+        testImplementation("org.example:test:1")
+
+        constraints {
+          implementation("org.example:constraint:1")
+        }
+      }
+      ''', lineSeparator)
+
+    where:
+    lineSeparator << ['\n', '\r\n']
+  }
+
   def "matches dotted and nested custom block paths"() {
     given:
     def buildScript = dir.resolve('build.gradle')
